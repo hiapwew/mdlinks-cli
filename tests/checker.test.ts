@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { checkFiles, isExternal, shouldIgnore } from '../src/checker.ts';
+import { checkFiles, collectMarkdownFiles, isExternal, shouldIgnore } from '../src/checker.ts';
 import { extractLinks } from '../src/markdown.ts';
 
 test('extractLinks reports line numbers for inline links and images', () => {
@@ -42,6 +42,21 @@ test('checkFiles reports only missing relative targets', async () => {
     assert.equal(result.issues.length, 1);
     assert.equal(result.issues[0].target, 'missing.md');
     assert.equal(result.issues[0].reason, 'missing target');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('collectMarkdownFiles walks nested directories and skips dot dirs', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'mdlinks-'));
+  try {
+    await mkdir(path.join(root, 'a', 'b'), { recursive: true });
+    await mkdir(path.join(root, '.hidden'));
+    await writeFile(path.join(root, 'a', 'b', 'deep.md'), '# Deep\n');
+    await writeFile(path.join(root, '.hidden', 'skip.md'), '# Skip\n');
+    const files = await collectMarkdownFiles(root);
+    assert.equal(files.length, 1);
+    assert.equal(path.basename(files[0]), 'deep.md');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
